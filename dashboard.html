@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Command Center · Smart Room Dashboard</title>
+
+  <!-- Tailwind via CDN (zero-install, double-click to run) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Typography: Inter for UI, JetBrains Mono for numbers/telemetry -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+
+  <!-- ================================================================== -->
+  <!-- CUSTOM CSS (on top of Tailwind)                                    -->
+  <!-- ================================================================== -->
+  <style>
+    :root {
+      --bg-0: #050814;
+      --stroke: rgba(148, 163, 184, 0.12);
+      --accent: #22d3ee;
+      --accent-soft: rgba(34, 211, 238, 0.15);
+      --violet: #a78bfa;
+      --success: #10b981;
+      --danger: #ef4444;
+    }
+
+    * { -webkit-font-smoothing: antialiased; }
+    html, body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: var(--bg-0);
+      color: #e2e8f0;
+    }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+
+    /* Aurora background — fixed, behind content */
+    body::before {
+      content: "";
+      position: fixed; inset: 0; z-index: 0;
+      background:
+        radial-gradient(ellipse 1200px 600px at 15% 8%,  rgba(34, 211, 238, 0.13), transparent 60%),
+        radial-gradient(ellipse 1000px 500px at 85% 20%, rgba(167, 139, 250, 0.10), transparent 60%),
+        radial-gradient(ellipse 1400px 800px at 50% 100%, rgba(59, 130, 246, 0.08), transparent 60%);
+      pointer-events: none;
+    }
+
+    /* Glass card — used for every major section */
+    .card {
+      background: linear-gradient(180deg, rgba(17, 23, 52, 0.75), rgba(10, 15, 36, 0.75));
+      border: 1px solid var(--stroke);
+      border-radius: 18px;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      transition: border-color .2s ease;
+    }
+    .card:hover { border-color: rgba(148, 163, 184, 0.22); }
+
+    .section-label {
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      font-size: 0.7rem;
+      color: #64748b;
+    }
+
+    /* Connection status dot — pulses green when online */
+    .pulse-dot {
+      width: 10px; height: 10px; border-radius: 999px;
+      background: var(--success);
+      box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.8);
+      animation: pulse 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+    .pulse-dot.offline {
+      background: var(--danger);
+      animation: none;
+      box-shadow: 0 0 12px rgba(239, 68, 68, 0.6);
+    }
+    @keyframes pulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+      50%      { box-shadow: 0 0 0 10px rgba(16, 185, 129, 0); }
+    }
+
+    /* Sensor metric cards — colored glow blob in corner */
+    .metric { position: relative; overflow: hidden; }
+    .metric .metric-ring {
+      position: absolute; top: -30%; right: -30%;
+      width: 200px; height: 200px; border-radius: 999px;
+      opacity: 0.08; filter: blur(40px);
+    }
+    .big-num {
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 700; font-size: 2rem;
+      line-height: 1; letter-spacing: -0.02em;
+    }
+
+    /* Device toggle card — tap to turn on/off */
+    .device {
+      position: relative; cursor: pointer;
+      padding: 18px 16px;
+      border-radius: 16px;
+      background: linear-gradient(180deg, rgba(30, 41, 59, 0.5), rgba(15, 23, 42, 0.5));
+      border: 1px solid rgba(148, 163, 184, 0.1);
+      transition: all .25s cubic-bezier(0.4, 0, 0.2, 1);
+      user-select: none;
+    }
+    .device:hover { border-color: rgba(148, 163, 184, 0.25); transform: translateY(-1px); }
+    .device.on {
+      background: linear-gradient(180deg, rgba(34, 211, 238, 0.18), rgba(34, 211, 238, 0.05));
+      border-color: rgba(34, 211, 238, 0.5);
+      box-shadow: 0 0 24px rgba(34, 211, 238, 0.15);
+    }
+    .device.on .device-icon { filter: drop-shadow(0 0 8px rgba(34, 211, 238, 0.6)); }
+    .device .device-status {
+      position: absolute; top: 14px; right: 14px;
+      width: 8px; height: 8px; border-radius: 999px;
+      background: #475569; transition: all .25s;
+    }
+    .device.on .device-status {
+      background: var(--accent);
+      box-shadow: 0 0 10px var(--accent);
+    }
+
+    /* Mode buttons — grid of preset scenes */
+    .mode-btn {
+      position: relative;
+      padding: 14px 12px;
+      border-radius: 14px;
+      font-weight: 600; font-size: 0.9rem;
+      background: rgba(30, 41, 59, 0.5);
+      border: 1px solid rgba(148, 163, 184, 0.1);
+      color: #cbd5e1; cursor: pointer;
+      transition: all .2s ease;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+    }
+    .mode-btn:hover { border-color: rgba(148, 163, 184, 0.3); }
+    .mode-btn.active {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: var(--accent-soft);
+      box-shadow: 0 0 20px rgba(34, 211, 238, 0.2);
+    }
+    .mode-btn.panic { color: #fca5a5; }
+    .mode-btn.panic:hover { border-color: #ef4444; color: #fecaca; background: rgba(239, 68, 68, 0.1); }
+    .mode-btn.panic.active { border-color: #ef4444; color: #fecaca; background: rgba(239, 68, 68, 0.2); box-shadow: 0 0 20px rgba(239, 68, 68, 0.3); }
+
+    /* iOS-style toggle switch */
+    .switch { position: relative; width: 42px; height: 24px; flex-shrink: 0; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .switch .slider {
+      position: absolute; inset: 0; cursor: pointer;
+      background: #334155; border-radius: 999px; transition: .2s;
+    }
+    .switch .slider::before {
+      content: ""; position: absolute;
+      height: 18px; width: 18px; left: 3px; top: 3px;
+      background: white; border-radius: 50%; transition: .2s;
+    }
+    .switch input:checked + .slider { background: var(--accent); }
+    .switch input:checked + .slider::before { transform: translateX(18px); }
+
+    /* Range sliders — filled left of thumb */
+    input[type="range"] {
+      appearance: none; -webkit-appearance: none;
+      width: 100%; height: 6px; outline: none;
+      background: linear-gradient(to right,
+        var(--accent) 0%, var(--accent) var(--val, 50%),
+        #1e293b var(--val, 50%), #1e293b 100%);
+      border-radius: 999px;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 18px; height: 18px; border-radius: 50%;
+      background: var(--accent); cursor: pointer;
+      box-shadow: 0 0 12px rgba(34, 211, 238, 0.5);
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 18px; height: 18px; border: none; border-radius: 50%;
+      background: var(--accent); cursor: pointer;
+    }
+
+    /* Event log item */
+    .event-item {
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: rgba(15, 23, 42, 0.6);
+      border-left: 3px solid var(--accent);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.78rem;
+      display: flex; justify-content: space-between; gap: 10px;
+      animation: slide-in .3s ease;
+    }
+    @keyframes slide-in {
+      from { opacity: 0; transform: translateX(-12px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+
+    /* NeoPixel live preview — a glowing orb */
+    .neo-preview {
+      width: 120px; height: 120px; border-radius: 50%;
+      background: rgb(var(--neo-r, 255), var(--neo-g, 255), var(--neo-b, 255));
+      opacity: calc(0.2 + (var(--neo-brightness, 120) / 255) * 0.8);
+      box-shadow:
+        0 0 40px rgb(var(--neo-r, 255), var(--neo-g, 255), var(--neo-b, 255)),
+        0 0 80px rgba(var(--neo-r, 255), var(--neo-g, 255), var(--neo-b, 255), 0.3);
+      transition: all .3s ease;
+    }
+
+    /* Color picker — hide default chrome */
+    input[type="color"] {
+      appearance: none; -webkit-appearance: none;
+      border: none; padding: 0; overflow: hidden;
+      border-radius: 10px;
+      background: #0f172a;
+    }
+    input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+    input[type="color"]::-webkit-color-swatch { border: 1px solid #1e293b; border-radius: 10px; }
+    input[type="color"]::-moz-color-swatch { border: 1px solid #1e293b; border-radius: 10px; }
+
+    /* Offline banner — shown when ESP32 is unreachable */
+    .offline-banner {
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fca5a5;
+    }
+
+    /* Device grid auto-flows based on width */
+    .device-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      gap: 12px;
+    }
+
+    /* Scrollbar polish for event list */
+    .scroll-slim::-webkit-scrollbar { width: 6px; }
+    .scroll-slim::-webkit-scrollbar-track { background: transparent; }
+    .scroll-slim::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.2); border-radius: 999px; }
+  </style>
+</head>
+<body class="min-h-screen relative overflow-x-hidden">
+
+<!-- ==================================================================== -->
+<!-- MAIN CONTAINER                                                       -->
+<!-- ==================================================================== -->
+<main class="relative z-10 max-w-7xl mx-auto px-4 py-6 md:px-6 md:py-8">
+
+  <!-- HEADER ------------------------------------------------------------ -->
+  <header class="flex flex-wrap items-center justify-between gap-4 mb-6">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-400 to-violet-500 grid place-items-center text-slate-950 font-bold text-xl shadow-lg shadow-cyan-500/30">⚡</div>
+      <div>
+        <h1 class="text-xl md:text-2xl font-bold tracking-tight">Command Center</h1>
+        <p class="text-xs text-slate-400">Smart Room · ESP32 · Blynk Cloud</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-4 flex-wrap">
+      <div class="flex items-center gap-2 mono text-sm">
+        <span id="connDot" class="pulse-dot offline"></span>
+        <span id="connText" class="text-slate-400">Connecting…</span>
+      </div>
+      <div class="hidden md:flex items-center gap-2 text-sm">
+        <span class="section-label">Uptime</span>
+        <span id="uptime" class="mono text-cyan-300">00:00:00</span>
+      </div>
+      <div class="hidden md:flex items-center gap-2 text-sm">
+        <span class="section-label">Mode</span>
+        <span id="currentModeBadge" class="px-2 py-0.5 rounded-md bg-cyan-400/10 text-cyan-300 font-semibold">—</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- OFFLINE BANNER (hidden unless ESP32 not reachable) ---------------- -->
+  <div id="offlineBanner" class="hidden offline-banner rounded-xl px-4 py-3 mb-4 text-sm">
+    <span class="font-semibold">Device offline.</span>
+    The ESP32 isn't reporting to Blynk. Check Wi-Fi / power. Retrying every 5s…
+  </div>
+
+  <!-- SENSOR STRIP ------------------------------------------------------ -->
+  <section class="mb-6">
+    <div class="flex items-center justify-between mb-3">
+      <span class="section-label">Environmental Sensors</span>
+      <span class="text-xs text-slate-500 mono" id="sensorTimestamp">awaiting data…</span>
+    </div>
+    <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
+      <div class="card metric p-4">
+        <div class="metric-ring" style="background:#ef4444;"></div>
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs text-slate-400">Temperature</span>
+          <span class="text-xs mono text-slate-500">DHT11</span>
+        </div>
+        <div class="big-num text-red-400"><span id="temp">--</span><span class="text-base text-slate-500 ml-1">°C</span></div>
+      </div>
+      <div class="card metric p-4">
+        <div class="metric-ring" style="background:#22d3ee;"></div>
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs text-slate-400">Humidity</span>
+          <span class="text-xs mono text-slate-500">DHT11</span>
+        </div>
+        <div class="big-num text-cyan-300"><span id="hum">--</span><span class="text-base text-slate-500 ml-1">%</span></div>
+      </div>
+      <div class="card metric p-4">
+        <div class="metric-ring" style="background:#f59e0b;"></div>
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs text-slate-400">LM35</span>
+          <span class="text-xs mono text-slate-500">Analog</span>
+        </div>
+        <div class="big-num text-amber-300"><span id="lm35">--</span><span class="text-base text-slate-500 ml-1">°C</span></div>
+      </div>
+      <div class="card metric p-4">
+        <div class="metric-ring" style="background:#eab308;"></div>
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs text-slate-400">Light (LDR)</span>
+          <span class="text-xs mono text-slate-500">0–4095</span>
+        </div>
+        <div class="big-num text-yellow-300"><span id="ldr">--</span></div>
+        <div class="mt-2 h-1 rounded-full bg-slate-800 overflow-hidden">
+          <div id="ldrBar" class="h-full bg-yellow-400 transition-all" style="width:0%"></div>
+        </div>
+      </div>
+      <div class="card metric p-4">
+        <div class="metric-ring" style="background:#a78bfa;"></div>
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs text-slate-400">Potentiometer</span>
+          <span class="text-xs mono text-slate-500">0–4095</span>
+        </div>
+        <div class="big-num text-violet-300"><span id="pot">--</span></div>
+        <div class="mt-2 h-1 rounded-full bg-slate-800 overflow-hidden">
+          <div id="potBar" class="h-full bg-violet-400 transition-all" style="width:0%"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MODE SELECTOR + NEOPIXEL ------------------------------------------ -->
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+    <section class="card p-5 lg:col-span-2">
+      <div class="mb-4">
+        <span class="section-label">Scene Modes</span>
+        <h2 class="text-lg font-semibold mt-1">Ambience Preset</h2>
+        <p class="text-xs text-slate-500 mt-1">Tap to activate — mirrors the keypad's A, B, C, D, *, #, 0 buttons.</p>
+      </div>
+      <div id="modeGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+    </section>
+
+    <section class="card p-5">
+      <span class="section-label">NeoPixel</span>
+      <h2 class="text-lg font-semibold mt-1 mb-4">Ambient Light</h2>
+
+      <div class="flex items-center justify-center py-3 mb-4">
+        <div id="neoPreview" class="neo-preview"></div>
+      </div>
+
+      <label class="block text-xs text-slate-400 mb-1">Color</label>
+      <input id="colorPicker" type="color" value="#ffffff" class="w-full h-10 cursor-pointer" />
+
+      <div class="flex justify-between items-center mt-4 mb-1">
+        <label class="text-xs text-slate-400">Brightness</label>
+        <span id="brightnessVal" class="mono text-cyan-300 text-xs">120</span>
+      </div>
+      <input id="brightnessSlider" type="range" min="0" max="255" value="120" />
+    </section>
+  </div>
+
+  <!-- DEVICE GRID ------------------------------------------------------- -->
+  <section class="card p-5 mb-6">
+    <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
+      <div>
+        <span class="section-label">Rooms & Devices</span>
+        <h2 class="text-lg font-semibold mt-1">Smart Appliances <span id="deviceCount" class="text-slate-500 text-sm font-normal ml-2">0 / 8 on</span></h2>
+      </div>
+      <button id="allOffBtn" class="text-xs px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/30 text-red-300 hover:bg-red-500/20 transition">All Off</button>
+    </div>
+    <div id="deviceGrid" class="device-grid"></div>
+  </section>
+
+  <!-- SETTINGS + TELEMETRY --------------------------------------------- -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+    <section class="card p-5">
+      <span class="section-label">Controls</span>
+      <h2 class="text-lg font-semibold mt-1 mb-4">Settings</h2>
+
+      <div class="mb-5">
+        <label class="block text-xs text-slate-400 mb-1">TFT Display Message</label>
+        <form id="messageForm" class="flex gap-2">
+          <input id="messageInput" type="text" maxlength="63"
+                 placeholder="Send text to device display…"
+                 class="flex-1 bg-slate-900/60 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:border-cyan-400 focus:outline-none" />
+          <button class="px-4 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold text-sm transition">Send</button>
+        </form>
+      </div>
+
+      <div class="mb-5">
+        <div class="flex justify-between items-center mb-1">
+          <label class="text-xs text-slate-400">Temperature Alert Threshold</label>
+          <span id="thresholdVal" class="mono text-cyan-300 text-xs">32.0 °C</span>
+        </div>
+        <input id="thresholdSlider" type="range" min="10" max="50" step="0.5" value="32" />
+      </div>
+
+      <div class="flex items-center justify-between py-3 border-t border-slate-800/60">
+        <div>
+          <div class="font-medium text-sm">Auto-Dim</div>
+          <div class="text-xs text-slate-500">Dim NeoPixel when room is dark</div>
+        </div>
+        <label class="switch">
+          <input id="autoDimToggle" type="checkbox" />
+          <span class="slider"></span>
+        </label>
+      </div>
+    </section>
+
+    <section class="card p-5">
+      <span class="section-label">Live</span>
+      <h2 class="text-lg font-semibold mt-1 mb-4">Telemetry</h2>
+
+      <div class="grid grid-cols-3 gap-3 mb-4">
+        <div class="bg-slate-900/40 rounded-lg p-3">
+          <div class="text-xs text-slate-400">Last Key</div>
+          <div class="mono text-xl font-bold text-cyan-300 mt-1" id="lastKey">—</div>
+        </div>
+        <div class="bg-slate-900/40 rounded-lg p-3">
+          <div class="text-xs text-slate-400">Alerts</div>
+          <div class="mono text-xl font-bold text-red-400 mt-1" id="alertCount">0</div>
+        </div>
+        <div class="bg-slate-900/40 rounded-lg p-3">
+          <div class="text-xs text-slate-400">Uptime</div>
+          <div class="mono text-sm font-bold text-violet-300 mt-1" id="uptimeMini">00:00:00</div>
+        </div>
+      </div>
+
+      <div class="text-xs text-slate-400 mb-2">Recent Events</div>
+      <div id="eventList" class="space-y-1.5 max-h-56 overflow-y-auto pr-1 scroll-slim">
+        <div class="event-item">
+          <span class="text-slate-400">Awaiting events…</span>
+          <span class="text-slate-600 mono">--:--</span>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <footer class="mt-10 text-center text-xs text-slate-600">
+    ESP32 CommandCenter · Blynk Cloud API · <span id="nowClock" class="mono">--:--:--</span>
+  </footer>
+</main>
+
+<!-- ==================================================================== -->
+<!-- SCRIPT                                                               -->
+<!-- ==================================================================== -->
+<script>
+/* ====================================================================
+ * 1. CONFIG CONSTANTS
+ *    These map 1:1 to the virtual pins defined in smart_room.ino.
+ *    Keep this table in sync whenever the firmware's BLYNK_WRITE
+ *    handlers or virtualWrite calls change.
+ * ==================================================================== */
+
+// Blynk auth — same token as in smart_room.ino BLYNK_AUTH_TOKEN
+const BLYNK_TOKEN = "YOUR_BLYNK_AUTH_TOKEN";
+const BLYNK_API   = "https://blynk.cloud/external/api";
+
+// Virtual pin map (firmware-mirrored)
+const PINS = {
+  // Sensors & status (ESP -> Blynk, read-only from dashboard)
+  TEMP:        "V0",   // DHT11 temperature (°C)
+  HUM:         "V1",   // DHT11 humidity (%)
+  LDR:         "V2",   // LDR raw (0-4095)
+  POT:         "V3",   // Potentiometer raw (0-4095)
+  LM35:        "V4",   // LM35 temperature (°C)
+  MODE:        "V5",   // Current mode name (string)
+  LAST_KEY:    "V6",   // Last keypad char
+  LAST_EVENT:  "V7",   // Last event description
+  ALERT_COUNT: "V8",   // Alert counter
+  UPTIME:      "V9",   // Uptime HH:MM:SS
+
+  // Controls (Blynk -> ESP, writable from dashboard)
+  DOOR:        "V10",  // Door lock / onboard LED
+  BRIGHTNESS:  "V11",  // NeoPixel brightness (0-255)
+  COLOR:       "V12",  // zeRGBa color (array: R,G,B)
+  TFT_MSG:     "V13",  // Text message to TFT
+  THRESHOLD:   "V14",  // Temp alert threshold (°C)
+  AUTO_DIM:    "V15",  // Auto-dim enable (0/1)
+
+  // Mode buttons (each triggers when set to 1 in firmware)
+  MODE_RELAX:   "V20",
+  MODE_FOCUS:   "V21",
+  MODE_PARTY:   "V22",
+  MODE_SLEEP:   "V23",
+  MODE_READ:    "V24",
+  MODE_DEFAULT: "V25",
+  MODE_PANIC:   "V26",
+};
+
+// Device list — mirrors deviceState[8] and keypad 1-8 in firmware
+const DEVICES = [
+  { idx: 0, name: "Living Lights", icon: "🛋️", pin: "V30" },
+  { idx: 1, name: "Bedroom",       icon: "🛏️", pin: "V31" },
+  { idx: 2, name: "Kitchen",       icon: "🍳", pin: "V32" },
+  { idx: 3, name: "Fan",           icon: "🌀", pin: "V33" },
+  { idx: 4, name: "Music",         icon: "🎵", pin: "V34" },
+  { idx: 5, name: "AC",            icon: "❄️", pin: "V35" },
+  { idx: 6, name: "TV",            icon: "📺", pin: "V36" },
+  { idx: 7, name: "Door Lock",     icon: "🔒", pin: "V37" },
+];
+
+// Scene modes — order shown in the grid
+const MODES = [
+  { key: "Default",   pin: PINS.MODE_DEFAULT, icon: "⚪" },
+  { key: "Relax",     pin: PINS.MODE_RELAX,   icon: "🌇" },
+  { key: "Focus",     pin: PINS.MODE_FOCUS,   icon: "🎯" },
+  { key: "Party",     pin: PINS.MODE_PARTY,   icon: "🎉" },
+  { key: "Sleep",     pin: PINS.MODE_SLEEP,   icon: "💤" },
+  { key: "Read",      pin: PINS.MODE_READ,    icon: "📖" },
+  { key: "EMERGENCY", pin: PINS.MODE_PANIC,   icon: "🚨", panic: true, label: "Panic" },
+];
+
+// Polling cadence (ms)
+const POLL_SENSORS_MS = 2000;   // sensors + mode + event + uptime
+const POLL_DEVICES_MS = 2500;   // device states + brightness/threshold/autodim
+const POLL_CONN_MS    = 5000;   // isHardwareConnected
+
+/* ====================================================================
+ * 2. HELPER FUNCTIONS
+ *    Thin wrappers around Blynk's /external/api endpoints, state
+ *    container, and small utilities. All network calls go through here.
+ * ==================================================================== */
+
+// Single source of truth for what we render
+const state = {
+  online: false,
+  temp: null, hum: null, lm35: null, ldr: null, pot: null,
+  mode: "Default",
+  lastKey: "", alertCount: 0, uptime: "00:00:00",
+  devices: Array(8).fill(false),
+  color: { r: 255, g: 255, b: 255 },
+  brightness: 120,
+  threshold: 32.0,
+  autoDim: true,
+  recentEvents: [],
+};
+
+// When the user tweaks a control we briefly ignore polled values for
+// that region so we don't snap the slider/toggle back under their finger.
+let suppressRenderUntil = 0;
+
+// GET one or more virtual pins.
+//   blynkGet(["V0"])       -> { V0: "23.5" }
+//   blynkGet(["V0","V1"])  -> { V0: "23.5", V1: "55.2" }
+// Blynk's multi-pin response returns LOWERCASE keys — we normalize.
+async function blynkGet(pins) {
+  const url = `${BLYNK_API}/get?token=${BLYNK_TOKEN}&${pins.join("&")}`;
+  const res = await fetch(url, { cache: "no-store" });
+  if (!res.ok) throw new Error(`GET ${res.status}`);
+  const text = await res.text();
+  if (pins.length === 1) return { [pins[0]]: text };
+  try {
+    const obj = JSON.parse(text);
+    const out = {};
+    for (const k in obj) out[k.toUpperCase()] = obj[k];
+    return out;
+  } catch { return {}; }
+}
+
+// SET a single pin to a scalar value.
+async function blynkSet(pin, value) {
+  const url = `${BLYNK_API}/update?token=${BLYNK_TOKEN}&${pin}=${encodeURIComponent(value)}`;
+  const res = await fetch(url, { cache: "no-store" });
+  if (!res.ok) throw new Error(`SET ${res.status}`);
+}
+
+// SET an array pin (zeRGBa needs R,G,B as three separate "value" params).
+async function blynkSetArray(pin, values) {
+  const vals = values.map(v => `value=${encodeURIComponent(v)}`).join("&");
+  const url = `${BLYNK_API}/update?token=${BLYNK_TOKEN}&pin=${pin}&${vals}`;
+  const res = await fetch(url, { cache: "no-store" });
+  if (!res.ok) throw new Error(`SET array ${res.status}`);
+}
+
+// "true" / "false" string response
+async function blynkHardwareConnected() {
+  const url = `${BLYNK_API}/isHardwareConnected?token=${BLYNK_TOKEN}`;
+  const res = await fetch(url, { cache: "no-store" });
+  if (!res.ok) throw new Error(`conn ${res.status}`);
+  return (await res.text()).trim().toLowerCase() === "true";
+}
+
+// "#ffaa33" -> {r, g, b}
+function hexToRgb(hex) {
+  const h = hex.replace("#", "");
+  return {
+    r: parseInt(h.substring(0, 2), 16),
+    g: parseInt(h.substring(2, 4), 16),
+    b: parseInt(h.substring(4, 6), 16),
+  };
+}
+function rgbToHex({ r, g, b }) {
+  const to = n => Math.max(0, Math.min(255, n | 0)).toString(16).padStart(2, "0");
+  return `#${to(r)}${to(g)}${to(b)}`;
+}
+
+// Parse a Blynk value string to float, with fallback when missing.
+function num(v, fallback = null) {
+  if (v === undefined || v === null || v === "") return fallback;
+  const n = parseFloat(v);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+// Treat "1" / "true" / 1 as truthy (Blynk returns strings).
+function bit(v) {
+  return v === 1 || v === true || v === "1" || v === "true";
+}
+
+// Escape user-provided strings before injecting into innerHTML
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g,
+    c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+// Log to console + rely on offlineBanner for visible failure feedback.
+function logErr(msg) { console.warn("[dashboard]", msg); }
+
+/* ====================================================================
+ * 3. RENDER FUNCTIONS
+ *    Each section of the UI has one render function. They all read
+ *    from `state`, never from the DOM, so state is authoritative.
+ * ==================================================================== */
+
+function renderConnection() {
+  const dot = document.getElementById("connDot");
+  const text = document.getElementById("connText");
+  const banner = document.getElementById("offlineBanner");
+  if (state.online) {
+    dot.classList.remove("offline");
+    text.textContent = "Connected";
+    text.classList.remove("text-red-400"); text.classList.add("text-emerald-400");
+    banner.classList.add("hidden");
+  } else {
+    dot.classList.add("offline");
+    text.textContent = "Offline";
+    text.classList.remove("text-emerald-400"); text.classList.add("text-red-400");
+    banner.classList.remove("hidden");
+  }
+}
+
+function renderSensors() {
+  const fmt = (v, d = 1) => v === null ? "--" : v.toFixed(d);
+  document.getElementById("temp").textContent = fmt(state.temp);
+  document.getElementById("hum").textContent  = fmt(state.hum);
+  document.getElementById("lm35").textContent = fmt(state.lm35);
+  document.getElementById("ldr").textContent  = state.ldr ?? "--";
+  document.getElementById("pot").textContent  = state.pot ?? "--";
+
+  const ldrPct = state.ldr !== null ? Math.min(100, (state.ldr / 4095) * 100) : 0;
+  const potPct = state.pot !== null ? Math.min(100, (state.pot / 4095) * 100) : 0;
+  document.getElementById("ldrBar").style.width = ldrPct + "%";
+  document.getElementById("potBar").style.width = potPct + "%";
+
+  document.getElementById("sensorTimestamp").textContent =
+    "updated " + new Date().toLocaleTimeString();
+}
+
+function renderModes() {
+  const grid = document.getElementById("modeGrid");
+  grid.innerHTML = "";
+  const current = (state.mode || "").toLowerCase();
+  MODES.forEach(m => {
+    const btn = document.createElement("button");
+    const isActive = current === m.key.toLowerCase();
+    btn.className = "mode-btn" + (m.panic ? " panic" : "") + (isActive ? " active" : "");
+    btn.innerHTML = `<span>${m.icon}</span><span>${m.label || m.key}</span>`;
+    btn.addEventListener("click", () => onSelectMode(m));
+    grid.appendChild(btn);
+  });
+  // header badge
+  document.getElementById("currentModeBadge").textContent = state.mode || "—";
+}
+
+function renderDevices() {
+  const grid = document.getElementById("deviceGrid");
+  grid.innerHTML = "";
+  let onCount = 0;
+  DEVICES.forEach(d => {
+    const on = state.devices[d.idx];
+    if (on) onCount++;
+    const el = document.createElement("div");
+    el.className = "device" + (on ? " on" : "");
+    el.innerHTML = `
+      <div class="device-status"></div>
+      <div class="device-icon text-2xl mb-2">${d.icon}</div>
+      <div class="text-sm font-medium">${d.name}</div>
+      <div class="text-xs ${on ? "text-cyan-300" : "text-slate-500"} mt-1 font-semibold mono">${on ? "ON" : "OFF"}</div>
+    `;
+    el.addEventListener("click", () => onToggleDevice(d));
+    grid.appendChild(el);
+  });
+  document.getElementById("deviceCount").textContent = `${onCount} / 8 on`;
+}
+
+function renderNeoPreview() {
+  const { r, g, b } = state.color;
+  const preview = document.getElementById("neoPreview");
+  preview.style.setProperty("--neo-r", r);
+  preview.style.setProperty("--neo-g", g);
+  preview.style.setProperty("--neo-b", b);
+  preview.style.setProperty("--neo-brightness", state.brightness);
+  document.getElementById("colorPicker").value = rgbToHex(state.color);
+  const slider = document.getElementById("brightnessSlider");
+  slider.value = state.brightness;
+  slider.style.setProperty("--val", ((state.brightness / 255) * 100) + "%");
+  document.getElementById("brightnessVal").textContent = state.brightness;
+}
+
+function renderSettings() {
+  const t = document.getElementById("thresholdSlider");
+  t.value = state.threshold;
+  t.style.setProperty("--val", (((state.threshold - 10) / 40) * 100) + "%");
+  document.getElementById("thresholdVal").textContent = state.threshold.toFixed(1) + " °C";
+  document.getElementById("autoDimToggle").checked = state.autoDim;
+}
+
+function renderTelemetry() {
+  document.getElementById("lastKey").textContent = state.lastKey || "—";
+  document.getElementById("alertCount").textContent = state.alertCount;
+  document.getElementById("uptime").textContent = state.uptime;
+  document.getElementById("uptimeMini").textContent = state.uptime;
+
+  const list = document.getElementById("eventList");
+  if (state.recentEvents.length === 0) {
+    list.innerHTML = `<div class="event-item"><span class="text-slate-400">Awaiting events…</span><span class="text-slate-600 mono">--:--</span></div>`;
+    return;
+  }
+  list.innerHTML = "";
+  state.recentEvents.slice(-12).reverse().forEach(ev => {
+    const div = document.createElement("div");
+    div.className = "event-item";
+    div.innerHTML = `<span class="text-slate-300">${escapeHtml(ev.msg)}</span><span class="text-slate-500 mono shrink-0">${ev.time}</span>`;
+    list.appendChild(div);
+  });
+}
+
+// Append an event; dedupe against the previous one (Blynk V7 polling
+// would otherwise repeat the same message every 2s until something new).
+function pushEvent(msg) {
+  if (!msg) return;
+  const last = state.recentEvents[state.recentEvents.length - 1];
+  if (last && last.msg === msg) return;
+  state.recentEvents.push({ msg, time: new Date().toLocaleTimeString() });
+  if (state.recentEvents.length > 50) state.recentEvents.shift();
+  renderTelemetry();
+}
+
+/* ====================================================================
+ * 4. EVENT HANDLERS
+ *    User interactions flow through here. We update local state
+ *    optimistically, then write to Blynk. `suppressRenderUntil` keeps
+ *    the polling loop from overwriting the local state before Blynk
+ *    has had a chance to propagate.
+ * ==================================================================== */
+
+async function onSelectMode(m) {
+  try {
+    await blynkSet(m.pin, 1);
+    state.mode = m.key;                     // firmware will echo V5
+    renderModes();
+    pushEvent(`Mode → ${m.label || m.key}`);
+  } catch (e) { logErr("Mode set: " + e.message); }
+}
+
+async function onToggleDevice(d) {
+  const next = !state.devices[d.idx];
+  state.devices[d.idx] = next;              // optimistic
+  renderDevices();
+  suppressRenderUntil = Date.now() + 1500;
+  try {
+    await blynkSet(d.pin, next ? 1 : 0);
+    pushEvent(`${d.name} ${next ? "ON" : "OFF"}`);
+  } catch (e) {
+    state.devices[d.idx] = !next;           // rollback
+    renderDevices();
+    logErr("Toggle: " + e.message);
+  }
+}
+
+async function onAllOff() {
+  suppressRenderUntil = Date.now() + 2000;
+  try {
+    await Promise.all(DEVICES.map(d => {
+      state.devices[d.idx] = false;
+      return blynkSet(d.pin, 0);
+    }));
+    renderDevices();
+    pushEvent("All devices OFF");
+  } catch (e) { logErr("All off: " + e.message); }
+}
+
+async function onColorChange(hex) {
+  state.color = hexToRgb(hex);
+  renderNeoPreview();
+  suppressRenderUntil = Date.now() + 1500;
+  try {
+    await blynkSetArray(PINS.COLOR, [state.color.r, state.color.g, state.color.b]);
+    pushEvent(`Color ${state.color.r},${state.color.g},${state.color.b}`);
+  } catch (e) { logErr("Color: " + e.message); }
+}
+
+let brightnessDebounce = null;
+function onBrightnessInput(value) {
+  state.brightness = parseInt(value, 10);
+  renderNeoPreview();
+  clearTimeout(brightnessDebounce);
+  brightnessDebounce = setTimeout(async () => {
+    suppressRenderUntil = Date.now() + 1500;
+    try { await blynkSet(PINS.BRIGHTNESS, state.brightness); }
+    catch (e) { logErr("Brightness: " + e.message); }
+  }, 150);
+}
+
+let thresholdDebounce = null;
+function onThresholdInput(value) {
+  state.threshold = parseFloat(value);
+  renderSettings();
+  clearTimeout(thresholdDebounce);
+  thresholdDebounce = setTimeout(async () => {
+    try {
+      await blynkSet(PINS.THRESHOLD, state.threshold);
+      pushEvent(`Threshold → ${state.threshold.toFixed(1)}°C`);
+    } catch (e) { logErr("Threshold: " + e.message); }
+  }, 300);
+}
+
+async function onAutoDimToggle(checked) {
+  state.autoDim = checked;
+  try {
+    await blynkSet(PINS.AUTO_DIM, checked ? 1 : 0);
+    pushEvent(`Auto-dim ${checked ? "ON" : "OFF"}`);
+  } catch (e) { logErr("Auto-dim: " + e.message); }
+}
+
+async function onSendMessage(e) {
+  e.preventDefault();
+  const input = document.getElementById("messageInput");
+  const msg = input.value.trim();
+  if (!msg) return;
+  try {
+    await blynkSet(PINS.TFT_MSG, msg);
+    pushEvent(`TFT: "${msg}"`);
+    input.value = "";
+  } catch (err) { logErr("Send msg: " + err.message); }
+}
+
+/* ====================================================================
+ * 5. POLLING LOOPS
+ *    Three independent tickers:
+ *      - pollConnection         : hardware online state (5s)
+ *      - pollSensorsAndMode     : sensors, mode, event, uptime (2s)
+ *      - pollDevicesAndControls : device states + control values (2.5s)
+ *    We always poll (not just when online) so the dashboard recovers
+ *    automatically when the ESP32 comes back up.
+ * ==================================================================== */
+
+async function pollSensorsAndMode() {
+  try {
+    const pins = [
+      PINS.TEMP, PINS.HUM, PINS.LDR, PINS.POT, PINS.LM35,
+      PINS.MODE, PINS.LAST_KEY, PINS.LAST_EVENT, PINS.ALERT_COUNT, PINS.UPTIME,
+    ];
+    const data = await blynkGet(pins);
+    state.temp = num(data[PINS.TEMP]);
+    state.hum  = num(data[PINS.HUM]);
+    state.ldr  = num(data[PINS.LDR],  state.ldr);
+    state.pot  = num(data[PINS.POT],  state.pot);
+    state.lm35 = num(data[PINS.LM35]);
+
+    const modeName = data[PINS.MODE];
+    if (modeName && modeName !== state.mode) {
+      state.mode = modeName;
+      renderModes();
+    }
+    state.lastKey    = data[PINS.LAST_KEY] || state.lastKey;
+    state.alertCount = num(data[PINS.ALERT_COUNT], state.alertCount);
+    state.uptime     = data[PINS.UPTIME] || state.uptime;
+
+    const ev = data[PINS.LAST_EVENT];
+    if (ev) pushEvent(ev);
+
+    renderSensors();
+    renderTelemetry();
+  } catch (e) { logErr("sensors poll: " + e.message); }
+}
+
+async function pollDevicesAndControls() {
+  if (Date.now() < suppressRenderUntil) return;   // don't fight user input
+  try {
+    const pins = [
+      ...DEVICES.map(d => d.pin),
+      PINS.BRIGHTNESS, PINS.THRESHOLD, PINS.AUTO_DIM,
+    ];
+    const data = await blynkGet(pins);
+    DEVICES.forEach(d => { state.devices[d.idx] = bit(data[d.pin]); });
+
+    const br = num(data[PINS.BRIGHTNESS]);
+    if (br !== null) state.brightness = br;
+
+    const th = num(data[PINS.THRESHOLD]);
+    if (th !== null) state.threshold = th;
+
+    const ad = data[PINS.AUTO_DIM];
+    if (ad !== undefined && ad !== "") state.autoDim = bit(ad);
+
+    renderDevices();
+    renderNeoPreview();
+    renderSettings();
+  } catch (e) { logErr("devices poll: " + e.message); }
+}
+
+async function pollConnection() {
+  try {
+    const up = await blynkHardwareConnected();
+    if (up !== state.online) {
+      state.online = up;
+      renderConnection();
+      if (up)  pushEvent("Device connected");
+      if (!up) pushEvent("Device went offline");
+    }
+  } catch {
+    // Network / CORS / Blynk outage — treat as offline
+    if (state.online) {
+      state.online = false;
+      renderConnection();
+    }
+  }
+}
+
+function startPolling() {
+  // Kick once immediately, then on interval
+  pollConnection();
+  pollSensorsAndMode();
+  pollDevicesAndControls();
+  setInterval(pollConnection,         POLL_CONN_MS);
+  setInterval(pollSensorsAndMode,     POLL_SENSORS_MS);
+  setInterval(pollDevicesAndControls, POLL_DEVICES_MS);
+  // Wall clock in footer
+  setInterval(() => {
+    document.getElementById("nowClock").textContent = new Date().toLocaleTimeString();
+  }, 1000);
+}
+
+/* ====================================================================
+ * 6. INITIALIZATION
+ *    Initial paint with placeholder state, bind all DOM event
+ *    listeners, then start the polling loops.
+ * ==================================================================== */
+
+function init() {
+  // First paint with empty state (placeholder dashes, offline dot)
+  renderConnection();
+  renderSensors();
+  renderModes();
+  renderDevices();
+  renderNeoPreview();
+  renderSettings();
+  renderTelemetry();
+
+  // DOM → handlers
+  document.getElementById("colorPicker").addEventListener("input", e => onColorChange(e.target.value));
+  document.getElementById("brightnessSlider").addEventListener("input", e => onBrightnessInput(e.target.value));
+  document.getElementById("thresholdSlider").addEventListener("input", e => onThresholdInput(e.target.value));
+  document.getElementById("autoDimToggle").addEventListener("change", e => onAutoDimToggle(e.target.checked));
+  document.getElementById("messageForm").addEventListener("submit", onSendMessage);
+  document.getElementById("allOffBtn").addEventListener("click", onAllOff);
+
+  startPolling();
+  console.log("[Command Center] Dashboard online · polling " + BLYNK_API);
+}
+
+// Boot
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", init);
+} else {
+  init();
+}
+</script>
+</body>
+</html>
